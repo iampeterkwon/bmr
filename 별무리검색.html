@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>별무리학교 | 학술적 글쓰기 검색</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@400;600;700;800&display=swap');
+        body { font-family: 'Pretendard', sans-serif; background-color: #f1f5f9; margin: 0; padding: 0; }
+        [x-cloak] { display: none !important; }
+        .home-bg { background: linear-gradient(135deg, #a3b18a 0%, #588157 100%); }
+        /* PDF 뷰어 영역 최적화 */
+        .viewer-container { width: 100%; height: calc(100vh - 80px); background: #525659; display: flex; justify-content: center; }
+        .pdf-content { width: 100%; max-width: 1000px; height: 100%; border: none; }
+        th { font-size: 0.9rem; font-weight: 800; color: #64748b; text-transform: uppercase; padding: 12px; border-bottom: 2px solid #e2e8f0; }
+    </style>
+</head>
+<body x-data="paperSystem()" x-init="initSystem()" x-cloak>
+
+    <div x-show="view === 'main'" class="fixed inset-0 home-bg flex flex-col items-center justify-center z-[200]">
+        <div class="text-center mb-12">
+            <h1 class="text-6xl font-black text-white tracking-tighter mb-2">별무리학교</h1>
+            <p class="text-white/70 font-bold tracking-[0.3em] uppercase">Academic Writing Archive</p>
+        </div>
+        <div class="flex flex-col md:flex-row gap-8 w-full max-w-3xl px-6">
+            <button @click="view = 'student'" class="flex-1 bg-white/10 hover:bg-white/20 border-2 border-white/30 p-12 rounded-[40px] transition backdrop-blur-md group">
+                <div class="text-5xl mb-4 group-hover:scale-110 transition">📖</div>
+                <div class="text-2xl font-bold text-white uppercase">학생 접속</div>
+            </button>
+            <button @click="enterAdminMode()" class="flex-1 bg-white hover:bg-slate-50 p-12 rounded-[40px] transition shadow-2xl group text-slate-800">
+                <div class="text-5xl mb-4 group-hover:scale-110 transition">🛠️</div>
+                <div class="text-2xl font-bold uppercase">관리자 접속</div>
+            </button>
+        </div>
+    </div>
+
+    <div x-show="view === 'student' || view === 'admin_dash'">
+        <nav class="bg-[#0f172a] text-white sticky top-0 z-50 shadow-lg">
+            <div class="container mx-auto px-6 py-4 flex flex-wrap justify-between items-center gap-4">
+                <div class="flex items-center gap-4">
+                    <h1 class="text-2xl font-black tracking-tighter cursor-pointer" @click="view = 'main'">별무리학교</h1>
+                    <span class="px-3 py-1 rounded-full text-[10px] font-black bg-green-500 text-green-950 uppercase" 
+                          x-text="view === 'admin_dash' ? 'ADMIN MODE' : 'STUDENT MODE'"></span>
+                </div>
+                
+                <div class="flex items-center gap-2 bg-white/10 p-2 rounded-xl border border-white/20 flex-grow max-w-2xl">
+                    <select x-model="filterYear" class="bg-transparent text-sm outline-none px-2 border-r border-white/20 cursor-pointer">
+                        <option value="all" class="text-black">전체 년도</option>
+                        <option value="2024" class="text-black">2024</option>
+                        <option value="2025" class="text-black">2025</option>
+                        <option value="2026" class="text-black">2026</option>
+                    </select>
+                    <select x-model="filterQuarter" class="bg-transparent text-sm outline-none px-2 border-r border-white/20 cursor-pointer">
+                        <option value="all" class="text-black">전체 쿼터</option>
+                        <option value="1" class="text-black">1Q</option><option value="2" class="text-black">2Q</option>
+                        <option value="3" class="text-black">3Q</option><option value="4" class="text-black">4Q</option>
+                    </select>
+                    <input type="text" x-model="search" placeholder="저자 또는 제목 검색..." class="bg-transparent text-sm px-2 outline-none w-full placeholder:text-slate-400">
+                </div>
+
+                <div class="flex gap-2">
+                    <button @click="view = 'main'" class="px-4 py-2 rounded-lg text-xs font-bold bg-white/10 hover:bg-white/20 transition">홈으로</button>
+                    <button x-show="isLoggedIn" @click="doLogout()" class="px-4 py-2 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 transition">로그아웃</button>
+                </div>
+            </div>
+        </nav>
+
+        <main class="container mx-auto p-6">
+            <div x-show="view === 'student'" class="bg-white rounded-3xl shadow-xl overflow-hidden border border-slate-200">
+                <table class="w-full text-left border-collapse">
+                    <thead class="bg-slate-50">
+                        <tr>
+                            <th class="text-center w-24">년도</th>
+                            <th class="text-center w-20">쿼터</th>
+                            <th class="w-40">저자</th>
+                            <th>논문 제목</th>
+                            <th class="w-20 text-center">쪽수</th>
+                            <th class="w-32">지도교사</th>
+                            <th class="text-center w-48">동작</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        <template x-for="p in filteredPapers()" :key="p.id">
+                            <tr class="hover:bg-slate-50 transition">
+                                <td class="p-4 text-center font-medium text-slate-500" x-text="p.year"></td>
+                                <td class="p-4 text-center font-bold text-green-600" x-text="p.quarter + 'Q'"></td>
+                                <td class="p-4 font-bold text-slate-800" x-text="p.author"></td>
+                                <td class="p-4 font-semibold text-blue-900" x-text="p.title"></td>
+                                <td class="p-4 text-center text-slate-400 font-mono" x-text="p.pages + 'p'"></td>
+                                <td class="p-4 text-slate-600" x-text="p.teacher"></td>
+                                <td class="p-4 text-center space-x-2">
+                                    <button @click="openPaper(p)" class="bg-slate-800 text-white px-3 py-1.5 rounded-md text-xs font-bold hover:bg-black transition">열람</button>
+                                    <button @click="downloadFile(p)" class="border border-slate-300 text-slate-600 px-3 py-1.5 rounded-md text-xs font-bold hover:bg-slate-50 transition">다운로드</button>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+
+            <div x-show="view === 'admin_dash'">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-black text-slate-800">데이터 관리 도구</h2>
+                    <div class="flex gap-3">
+                        <button @click="showUploadModal = true" class="bg-green-600 text-white px-6 py-2.5 rounded-xl font-bold shadow-lg hover:bg-green-700 transition">신규 논문 등록</button>
+                        <button @click="saveAllData(true)" class="bg-slate-800 text-white px-6 py-2.5 rounded-xl font-bold shadow-lg hover:bg-black transition">변경사항 최종 저장</button>
+                    </div>
+                </div>
+                <div class="bg-white rounded-3xl shadow-xl overflow-hidden border border-slate-200">
+                    <table class="w-full text-left">
+                        <thead class="bg-slate-800 text-white">
+                            <tr>
+                                <th class="text-white w-24">년도</th>
+                                <th class="text-white w-20">쿼터</th>
+                                <th class="text-white w-32">저자</th>
+                                <th class="text-white">제목</th>
+                                <th class="text-white w-40">지도교사</th>
+                                <th class="text-white w-52 text-center">관리</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <template x-for="(p, i) in allPapers" :key="p.id">
+                                <tr class="hover:bg-green-50/30">
+                                    <td class="p-2"><input type="text" x-model="p.year" class="w-full border rounded px-2 py-1 text-center"></td>
+                                    <td class="p-2"><input type="number" x-model="p.quarter" class="w-full border rounded px-2 py-1 text-center"></td>
+                                    <td class="p-2"><input type="text" x-model="p.author" class="w-full border rounded px-2 py-1 font-bold"></td>
+                                    <td class="p-2"><input type="text" x-model="p.title" class="w-full border rounded px-2 py-1"></td>
+                                    <td class="p-2">
+                                        <select x-model="p.teacher" class="w-full border rounded px-2 py-1 bg-slate-50 font-semibold cursor-pointer">
+                                            <template x-for="t in teachers" :key="t"><option :value="t" x-text="t"></option></template>
+                                        </select>
+                                    </td>
+                                    <td class="p-2 text-center space-x-2">
+                                        <button @click="openPaper(p)" class="bg-blue-600 text-white px-3 py-1.5 rounded text-xs font-bold hover:bg-blue-700">열람</button>
+                                        <button @click="deletePaper(i)" class="bg-rose-100 text-rose-600 px-3 py-1.5 rounded text-xs font-bold hover:bg-rose-200">삭제</button>
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div x-show="view === 'viewer'" class="fixed inset-0 bg-black z-[600] flex flex-col" x-cloak>
+        <div class="bg-white p-4 flex justify-between items-center shadow-2xl">
+            <h2 class="text-xl font-black text-slate-800 truncate pr-4" x-text="selectedPaper?.title"></h2>
+            <button @click="view = lastViewMode" class="bg-rose-600 text-white px-6 py-2 rounded-xl font-bold hover:bg-rose-700 transition">닫기</button>
+        </div>
+        <div class="viewer-container">
+            <iframe :src="selectedPaper?.fileUrl" class="pdf-content" type="application/pdf"></iframe>
+        </div>
+    </div>
+
+    <div x-show="view === 'admin_login'" class="fixed inset-0 bg-slate-900/80 backdrop-blur-md flex items-center justify-center z-[400]" x-cloak>
+        <div class="bg-white p-10 rounded-[40px] shadow-2xl w-full max-w-sm text-center">
+            <h2 class="text-2xl font-black mb-6">관리자 인증</h2>
+            <input type="text" x-model="adminForm.id" placeholder="아이디" class="w-full p-4 border-2 rounded-2xl mb-4 outline-none">
+            <input type="password" x-model="adminForm.pw" @keyup.enter="doLogin()" placeholder="비밀번호" class="w-full p-4 border-2 rounded-2xl mb-6 outline-none">
+            <button @click="doLogin()" class="w-full bg-slate-900 text-white py-4 rounded-2xl font-black">인증하기</button>
+            <button @click="view = 'main'" class="mt-4 text-slate-400">취도</button>
+        </div>
+    </div>
+
+    <div x-show="showUploadModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-[500] flex items-center justify-center p-4" x-cloak>
+        <div class="bg-white rounded-[40px] p-8 w-full max-w-xl shadow-2xl">
+            <h3 class="text-2xl font-black mb-6">📄 신규 논문 등록</h3>
+            <div class="space-y-4">
+                <div class="flex gap-2">
+                    <input type="text" x-model="newTeacherName" placeholder="새 지도교사 추가" class="flex-grow p-3 border-2 rounded-xl">
+                    <button @click="addTeacher()" class="bg-green-600 text-white px-4 rounded-xl font-bold">추가</button>
+                </div>
+                <select x-model="batchTeacher" class="w-full p-3 border-2 rounded-xl font-bold">
+                    <template x-for="t in teachers" :key="t"><option :value="t" x-text="t"></option></template>
+                </select>
+                <div class="grid grid-cols-2 gap-4">
+                    <select x-model="batchYear" class="border-2 p-3 rounded-xl"><option value="2024">2024</option><option value="2025">2025</option><option value="2026">2026</option></select>
+                    <select x-model="batchQuarter" class="border-2 p-3 rounded-xl"><option value="1">1Q</option><option value="2">2Q</option><option value="3">3Q</option><option value="4">4Q</option></select>
+                </div>
+                <label class="block w-full bg-slate-900 text-white py-5 rounded-3xl font-black text-center cursor-pointer hover:bg-black transition">
+                    PDF 파일들 선택하기
+                    <input type="file" multiple accept="application/pdf" @change="handleFileUpload($event)" class="hidden">
+                </label>
+            </div>
+            <button @click="showUploadModal = false" class="w-full mt-4 text-slate-400 font-bold uppercase">창 닫기</button>
+        </div>
+    </div>
+
+    <script>
+        // PDF.js 워커 설정 (버전 일치 필수)
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        function paperSystem() {
+            return {
+                view: 'main',
+                lastViewMode: 'student',
+                search: '',
+                filterYear: 'all',
+                filterQuarter: 'all',
+                selectedPaper: null,
+                isLoggedIn: false,
+                adminForm: { id: '', pw: '' },
+                showUploadModal: false,
+                newTeacherName: '',
+                batchTeacher: '미지정',
+                batchYear: '2026',
+                batchQuarter: '1',
+                teachers: ['미지정', '김선생', '박선생', '이선생'],
+                allPapers: [],
+
+                initSystem() {
+                    const v = 'v21'; // 버전 업데이트
+                    const savedT = localStorage.getItem('teacherList_' + v);
+                    if (savedT) this.teachers = JSON.parse(savedT);
+                    const savedP = localStorage.getItem('paperData_' + v);
+                    if (savedP) this.allPapers = JSON.parse(savedP);
+                    
+                    if (localStorage.getItem('isLoggedIn') === 'true') this.isLoggedIn = true;
+                },
+
+                enterAdminMode() {
+                    if (this.isLoggedIn) this.view = 'admin_dash';
+                    else this.view = 'admin_login';
+                },
+
+                doLogin() {
+                    if (this.adminForm.id === 'admin' && this.adminForm.pw === '1234') {
+                        this.isLoggedIn = true;
+                        localStorage.setItem('isLoggedIn', 'true');
+                        this.view = 'admin_dash';
+                    } else {
+                        alert("인증 정보가 틀립니다.");
+                    }
+                },
+
+                doLogout() {
+                    this.isLoggedIn = false;
+                    localStorage.setItem('isLoggedIn', 'false');
+                    this.view = 'main';
+                },
+
+                addTeacher() {
+                    if (!this.newTeacherName.trim()) return;
+                    this.teachers.push(this.newTeacherName.trim());
+                    this.batchTeacher = this.newTeacherName.trim();
+                    this.newTeacherName = '';
+                    this.saveAllData(false);
+                },
+
+                async handleFileUpload(event) {
+                    const files = event.target.files;
+                    for (let file of files) {
+                        const arrayBuffer = await file.arrayBuffer();
+                        const pdf = await pdfjsLib.getDocument({data: arrayBuffer}).promise;
+                        
+                        let title = file.name.replace('.pdf', '');
+                        let author = "미지정";
+                        if (title.includes('_')) {
+                            const parts = title.split('_');
+                            title = parts[0].trim();
+                            author = parts[1].trim();
+                        }
+
+                        // 보안상 원본 파일을 유지하기 위해 Blob URL 생성
+                        const fileUrl = URL.createObjectURL(file);
+
+                        this.allPapers.push({
+                            id: Date.now() + Math.random(),
+                            year: this.batchYear,
+                            quarter: this.batchQuarter,
+                            title: title,
+                            author: author,
+                            pages: pdf.numPages,
+                            teacher: this.batchTeacher,
+                            fileUrl: fileUrl
+                        });
+                    }
+                    this.saveAllData(false);
+                    this.showUploadModal = false;
+                },
+
+                openPaper(p) {
+                    // 중요: 브라우저가 Blob URL을 잊었을 경우를 대비해 유효성 체크
+                    if (!p.fileUrl) {
+                        alert("파일을 불러올 수 없습니다. 다시 업로드해주세요.");
+                        return;
+                    }
+                    this.lastViewMode = this.view;
+                    this.selectedPaper = p;
+                    this.view = 'viewer';
+                },
+
+                saveAllData(alertMe) {
+                    const v = 'v21';
+                    localStorage.setItem('paperData_' + v, JSON.stringify(this.allPapers));
+                    localStorage.setItem('teacherList_' + v, JSON.stringify(this.teachers));
+                    if (alertMe) alert("저장 완료!");
+                },
+
+                filteredPapers() {
+                    return this.allPapers.filter(p => {
+                        const matchYear = this.filterYear === 'all' || p.year === this.filterYear;
+                        const matchQuarter = this.filterQuarter === 'all' || String(p.quarter) === this.filterQuarter;
+                        const matchSearch = p.author.toLowerCase().includes(this.search.toLowerCase()) || 
+                                          p.title.toLowerCase().includes(this.search.toLowerCase());
+                        return matchYear && matchQuarter && matchSearch;
+                    }).sort((a, b) => b.year - a.year);
+                },
+
+                downloadFile(p) {
+                    const link = document.createElement('a');
+                    link.href = p.fileUrl;
+                    link.download = `${p.author}_${p.title}.pdf`;
+                    link.click();
+                },
+
+                deletePaper(i) {
+                    if (confirm("정말 삭제하시겠습니까?")) {
+                        this.allPapers.splice(i, 1);
+                        this.saveAllData(false);
+                    }
+                }
+            }
+        }
+    </script>
+</body>
+</html>
